@@ -243,6 +243,35 @@ export class MailService {
   }
 
   /**
+   * Update details of an existing email account
+   */
+  async updateAccount(id: string, accountData: Partial<EmailAccount>): Promise<EmailAccount> {
+    const account = await this.accountRepository.findOne({ where: { id } });
+    if (!account) {
+      throw new NotFoundException(`Email account not found with ID: ${id}`);
+    }
+
+    if (accountData.email && accountData.email !== account.email) {
+      const existing = await this.accountRepository.findOne({ where: { email: accountData.email } });
+      if (existing) {
+        throw new BadRequestException(`An account with email ${accountData.email} already exists`);
+      }
+    }
+
+    if (accountData.encryptedPassword) {
+      accountData.encryptedPassword = this.cryptoService.encrypt(accountData.encryptedPassword);
+    }
+
+    for (const key of Object.keys(accountData)) {
+      if (accountData[key] !== undefined) {
+        account[key] = accountData[key];
+      }
+    }
+
+    return await this.accountRepository.save(account);
+  }
+
+  /**
    * List all registered email accounts (excluding sensitive encryptedPassword)
    */
   async listAccounts(): Promise<EmailAccount[]> {

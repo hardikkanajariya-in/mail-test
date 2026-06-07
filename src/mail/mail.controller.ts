@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Delete, Body, Query, Param, Res, UseInterceptors, UploadedFiles, Logger, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Patch, Body, Query, Param, Res, UseInterceptors, UploadedFiles, Logger, NotFoundException } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import * as express from 'express';
 import * as fs from 'fs';
@@ -37,6 +37,44 @@ export class CreateAccountDto {
 
   @IsBoolean()
   smtpSecure: boolean;
+}
+
+export class UpdateAccountDto {
+  @IsEmail()
+  @IsOptional()
+  email?: string;
+
+  @IsString()
+  @IsOptional()
+  username?: string;
+
+  @IsString()
+  @IsOptional()
+  encryptedPassword?: string;
+
+  @IsString()
+  @IsOptional()
+  imapHost?: string;
+
+  @IsNumber()
+  @IsOptional()
+  imapPort?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  imapSecure?: boolean;
+
+  @IsString()
+  @IsOptional()
+  smtpHost?: string;
+
+  @IsNumber()
+  @IsOptional()
+  smtpPort?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  smtpSecure?: boolean;
 }
 
 export class SendEmailDto {
@@ -100,6 +138,27 @@ export class MailController {
   async listAccounts() {
     this.logger.log('Received request to list all email accounts');
     return await this.mailService.listAccounts();
+  }
+
+  @Patch('accounts/:id')
+  async updateAccount(
+    @Param('id') id: string,
+    @Body() dto: UpdateAccountDto,
+  ) {
+    this.logger.log(`Received request to update account ID: ${id}`);
+    const updatedAccount = await this.mailService.updateAccount(id, dto);
+    return {
+      message: 'Account updated successfully.',
+      account: {
+        id: updatedAccount.id,
+        email: updatedAccount.email,
+        username: updatedAccount.username,
+        imapHost: updatedAccount.imapHost,
+        smtpHost: updatedAccount.smtpHost,
+        createdAt: updatedAccount.createdAt,
+        updatedAt: updatedAccount.updatedAt,
+      },
+    };
   }
 
   @Post('send')
