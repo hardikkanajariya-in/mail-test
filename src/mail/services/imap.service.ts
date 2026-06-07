@@ -4,11 +4,11 @@ import { Repository } from 'typeorm';
 import { ImapFlow } from 'imapflow';
 import * as fs from 'fs';
 import * as path from 'path';
-import { EmailAccount } from '../entities/email-account.entity';
-import { EmailFolder } from '../entities/email-folder.entity';
-import { EmailMessage } from '../entities/email-message.entity';
-import { EmailAttachment } from '../entities/email-attachment.entity';
-import { CryptoService } from './crypto.service';
+import { EmailAccount } from '../entities/email-account.entity.js';
+import { EmailFolder } from '../entities/email-folder.entity.js';
+import { EmailMessage } from '../entities/email-message.entity.js';
+import { EmailAttachment } from '../entities/email-attachment.entity.js';
+import { CryptoService } from './crypto.service.js';
 
 @Injectable()
 export class ImapService {
@@ -83,7 +83,7 @@ export class ImapService {
     try {
       const lock = await client.getMailboxLock(folderPath);
       try {
-        if (client.mailbox.exists === 0) {
+        if (!client.mailbox || client.mailbox.exists === 0) {
           return [];
         }
 
@@ -174,7 +174,7 @@ export class ImapService {
     try {
       const lock = await client.getMailboxLock(folder.path);
       try {
-        const totalExists = client.mailbox.exists;
+        const totalExists = client.mailbox ? client.mailbox.exists : 0;
         
         // Update folder totalMessages count in database
         folder.totalMessages = totalExists;
@@ -192,7 +192,7 @@ export class ImapService {
         // 1. Fetch UIDs and flags of all messages on server
         const serverMessagesMap = new Map<number, Set<string>>();
         for await (const msg of client.fetch('1:*', { uid: true, flags: true })) {
-          serverMessagesMap.set(msg.uid, msg.flags);
+          serverMessagesMap.set(msg.uid, msg.flags!);
         }
 
         // 2. Fetch all messages in DB for this folder
@@ -215,7 +215,7 @@ export class ImapService {
             uidsToDelete.push(dbMsg.id);
           } else {
             // Exists on server, check if read/flagged state changed
-            const serverFlags = serverMessagesMap.get(dbMsg.uid);
+            const serverFlags = serverMessagesMap.get(dbMsg.uid) || new Set<string>();
             const serverIsRead = serverFlags.has('\\Seen');
             const serverIsFlagged = serverFlags.has('\\Flagged');
 
@@ -320,7 +320,8 @@ export class ImapService {
                     const storagePath = path.join(this.uploadDir, storageFilename);
 
                     // Download attachment stream from IMAP server
-                    const attachmentStream = await client.download(`${uid}`, attPart.part, { uid: true });
+                    const downloadObj = await client.download(`${uid}`, attPart.part, { uid: true });
+                    const attachmentStream = downloadObj.content;
                     
                     // Write file
                     const writeStream = fs.createWriteStream(storagePath);
@@ -391,7 +392,8 @@ export class ImapService {
 
     // Identify folders for sync (Inbox, Sent, Drafts, Archive, Junk, Trash)
     for (const folder of savedFolders) {
-      const role = this.classifyFolder(folder.path, new Set(discoveredFolders.find(f => f.path === folder.path)?.flags || []));
+      const flags = discoveredFolders.find(f => f.path === folder.path)?.flags || new Set<string>();
+      const role = this.classifyFolder(folder.path, flags);
       if (role !== 'other') {
         try {
           await this.syncFolder(account, folder);
@@ -420,7 +422,8 @@ export class ImapService {
     try {
       const lock = await client.getMailboxLock(folderPath);
       try {
-        const stream = await client.download(`${uid}`, partId, { uid: true });
+        const downloadObj = await client.download(`${uid}`, partId, { uid: true });
+        const stream = downloadObj.content;
         return await new Promise<Buffer>((resolve, reject) => {
           const chunks: Buffer[] = [];
           stream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));

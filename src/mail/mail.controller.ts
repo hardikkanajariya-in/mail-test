@@ -1,9 +1,9 @@
 import { Controller, Post, Get, Body, Query, Param, Res, UseInterceptors, UploadedFiles, Logger, NotFoundException } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { Response } from 'express';
+import * as express from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
-import { MailService } from './services/mail.service';
+import { MailService } from './services/mail.service.js';
 import { IsEmail, IsString, IsNotEmpty, IsNumber, IsBoolean, IsUUID, IsOptional } from 'class-validator';
 
 export class CreateAccountDto {
@@ -99,7 +99,7 @@ export class MailController {
   @Post('send')
   @UseInterceptors(FilesInterceptor('attachments'))
   async sendEmail(
-    @UploadedFiles() files: Express.Multer.File[],
+    @UploadedFiles() files: any[],
     @Body() dto: SendEmailDto,
   ) {
     this.logger.log(`Sending email to ${dto.to} from account ${dto.accountId}`);
@@ -187,7 +187,7 @@ export class MailController {
   @Get('attachment/:attachmentId/download')
   async downloadAttachment(
     @Param('attachmentId') attachmentId: string,
-    @Res() res: Response,
+    @Res() res: express.Response,
   ) {
     const attachment = await this.mailService.downloadAttachment(attachmentId);
     const absolutePath = path.resolve(attachment.storagePath);

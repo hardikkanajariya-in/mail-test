@@ -1,13 +1,13 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { EmailAccount } from '../entities/email-account.entity';
-import { EmailFolder } from '../entities/email-folder.entity';
-import { EmailMessage } from '../entities/email-message.entity';
-import { EmailAttachment } from '../entities/email-attachment.entity';
-import { CryptoService } from './crypto.service';
-import { ImapService } from './imap.service';
-import { SmtpService } from './smtp.service';
+import { EmailAccount } from '../entities/email-account.entity.js';
+import { EmailFolder } from '../entities/email-folder.entity.js';
+import { EmailMessage } from '../entities/email-message.entity.js';
+import { EmailAttachment } from '../entities/email-attachment.entity.js';
+import { CryptoService } from './crypto.service.js';
+import { ImapService } from './imap.service.js';
+import { SmtpService } from './smtp.service.js';
 
 @Injectable()
 export class MailService {

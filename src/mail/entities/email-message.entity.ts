@@ -1,7 +1,7 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, OneToMany, Index } from 'typeorm';
-import { EmailAccount } from './email-account.entity';
-import { EmailFolder } from './email-folder.entity';
-import { EmailAttachment } from './email-attachment.entity';
+import { EmailAccount } from './email-account.entity.js';
+import { EmailFolder } from './email-folder.entity.js';
+import { EmailAttachment } from './email-attachment.entity.js';
 
 @Entity('email_messages')
 @Index(['accountId', 'folderId', 'uid'], { unique: true }) // Unique constraint to prevent duplicate messages in the same folder

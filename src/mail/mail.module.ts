@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { MailController } from './mail.controller';
-import { MailService } from './services/mail.service';
-import { ImapService } from './services/imap.service';
-import { SmtpService } from './services/smtp.service';
-import { CryptoService } from './services/crypto.service';
-import { EmailAccount } from './entities/email-account.entity';
-import { EmailFolder } from './entities/email-folder.entity';
-import { EmailMessage } from './entities/email-message.entity';
-import { EmailAttachment } from './entities/email-attachment.entity';
+import { MailController } from './mail.controller.js';
+import { MailService } from './services/mail.service.js';
+import { ImapService } from './services/imap.service.js';
+import { SmtpService } from './services/smtp.service.js';
+import { CryptoService } from './services/crypto.service.js';
+import { EmailAccount } from './entities/email-account.entity.js';
+import { EmailFolder } from './entities/email-folder.entity.js';
+import { EmailMessage } from './entities/email-message.entity.js';
+import { EmailAttachment } from './entities/email-attachment.entity.js';
 
 @Module({
   imports: [

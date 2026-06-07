@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
-import { EmailAccount } from '../entities/email-account.entity';
-import { CryptoService } from './crypto.service';
+import { EmailAccount } from '../entities/email-account.entity.js';
+import { CryptoService } from './crypto.service.js';
 
 @Injectable()
 export class SmtpService {

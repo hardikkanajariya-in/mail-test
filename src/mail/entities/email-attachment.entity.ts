@@ -1,5 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
-import { EmailMessage } from './email-message.entity';
+import { EmailMessage } from './email-message.entity.js';
 
 @Entity('email_attachments')
 export class EmailAttachment {

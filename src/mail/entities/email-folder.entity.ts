@@ -1,6 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
-import { EmailAccount } from './email-account.entity';
-import { EmailMessage } from './email-message.entity';
+import { EmailAccount } from './email-account.entity.js';
+import { EmailMessage } from './email-message.entity.js';
 
 @Entity('email_folders')
 export class EmailFolder {
