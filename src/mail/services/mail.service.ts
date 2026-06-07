@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import * as fs from 'fs';
 import { EmailAccount } from '../entities/email-account.entity.js';
 import { EmailFolder } from '../entities/email-folder.entity.js';
 import { EmailMessage } from '../entities/email-message.entity.js';
@@ -205,5 +206,39 @@ export class MailService {
 
     qb.orderBy('message.receivedAt', 'DESC');
     return await qb.getMany();
+  }
+
+  /**
+   * Delete an account and clean up its cached data and local files
+   */
+  async deleteAccount(id: string): Promise<void> {
+    const account = await this.accountRepository.findOne({ where: { id } });
+    if (!account) {
+      throw new NotFoundException(`Email account not found with ID: ${id}`);
+    }
+
+    // Clean up cached attachments on local disk
+    const messages = await this.messageRepository.find({
+      where: { accountId: id },
+      relations: ['attachments'],
+    });
+
+    for (const msg of messages) {
+      if (msg.attachments) {
+        for (const att of msg.attachments) {
+          try {
+            if (fs.existsSync(att.storagePath)) {
+              fs.unlinkSync(att.storagePath);
+            }
+          } catch (err) {
+            this.logger.error(`Failed to delete file: ${att.storagePath} - ${err.message}`);
+          }
+        }
+      }
+    }
+
+    // Removing the account triggers CASCADE deletes for Folders, Messages, and Attachments in DB
+    await this.accountRepository.remove(account);
+    this.logger.log(`Successfully deleted email account: ${account.email}`);
   }
 }

@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Query, Param, Res, UseInterceptors, UploadedFiles, Logger, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Body, Query, Param, Res, UseInterceptors, UploadedFiles, Logger, NotFoundException } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import * as express from 'express';
 import * as fs from 'fs';
@@ -198,5 +198,14 @@ export class MailController {
     }
 
     res.download(absolutePath, attachment.filename);
+  }
+
+  @Delete('accounts/:id')
+  async deleteAccount(@Param('id') id: string) {
+    this.logger.log(`Received request to delete account ID: ${id}`);
+    await this.mailService.deleteAccount(id);
+    return {
+      message: 'Email account and all associated folders, messages, and attachment cache have been successfully removed.',
+    };
   }
 }
