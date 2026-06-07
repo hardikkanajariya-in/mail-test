@@ -129,8 +129,9 @@ export class MailService {
    * Get email message details
    */
   async getEmail(id: string): Promise<EmailMessage> {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
     const message = await this.messageRepository.findOne({
-      where: { id },
+      where: isUuid ? { id } : { messageId: id },
       relations: ['attachments'],
     });
     if (!message) {
@@ -143,11 +144,14 @@ export class MailService {
    * Retrieve attachment metadata
    */
   async getAttachments(emailId: string): Promise<EmailAttachment[]> {
-    const message = await this.messageRepository.findOne({ where: { id: emailId } });
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(emailId);
+    const message = await this.messageRepository.findOne({
+      where: isUuid ? { id: emailId } : { messageId: emailId },
+    });
     if (!message) {
       throw new NotFoundException(`Email message not found with ID: ${emailId}`);
     }
-    return await this.attachmentRepository.find({ where: { emailId } });
+    return await this.attachmentRepository.find({ where: { emailId: message.id } });
   }
 
   /**
