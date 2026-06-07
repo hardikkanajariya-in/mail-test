@@ -1,0 +1,397 @@
+{
+	"info": {
+		"_postman_id": "8c5cb67a-128a-4db3-bb6c-bf9672620c02",
+		"name": "Email Client Backend API",
+		"description": "Postman Collection for testing the NestJS Email Client Backend (IMAP, SMTP, TypeORM, Search, Attachments).",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Accounts",
+			"item": [
+				{
+					"name": "Add Email Account",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"email\": \"your-email@outlook.com\",\n    \"username\": \"your-email@outlook.com\",\n    \"encryptedPassword\": \"your-mailbox-password-or-app-password\",\n    \"imapHost\": \"outlook.office365.com\",\n    \"imapPort\": 993,\n    \"imapSecure\": true,\n    \"smtpHost\": \"smtp.office365.com\",\n    \"smtpPort\": 587,\n    \"smtpSecure\": false\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/mail/accounts",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"accounts"
+							]
+						},
+						"description": "Registers a new email mailbox account in the system. Upon successful registration, the backend starts a full historical synchronization (Inbox, Sent, Drafts, Archive, Junk, Trash) in the background."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Sync & Folders",
+			"item": [
+				{
+					"name": "Force Sync Mailbox",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"accountId\": \"{{accountId}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/mail/sync",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"sync"
+							]
+						},
+						"description": "Triggers a full mailbox synchronization cycle for the specified account, checking for folder metadata, new incoming/outgoing messages, flagging state updates, local attachment caching, and deletions."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Folders",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/mail/folders?accountId={{accountId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"folders"
+							],
+							"query": [
+								{
+									"key": "accountId",
+									"value": "{{accountId}}"
+								}
+							]
+						},
+						"description": "Retrieves the list of all mailbox folders saved in the database for the given account."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Retrieve & Search",
+			"item": [
+				{
+					"name": "Get Inbox Messages",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/mail/inbox?accountId={{accountId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"inbox"
+							],
+							"query": [
+								{
+									"key": "accountId",
+									"value": "{{accountId}}"
+								}
+							]
+						},
+						"description": "Retrieves all messages stored locally inside the Inbox folder, sorted chronologically descending by date."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Folder Messages",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/mail/folder/:folderId",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"folder",
+								":folderId"
+							],
+							"variable": [
+								{
+									"key": "folderId",
+									"value": "{{folderId}}"
+								}
+							]
+						},
+						"description": "Retrieves messages stored locally inside a specific folder by folder UUID."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Email Details",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/mail/:id",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								":id"
+							],
+							"variable": [
+								{
+									"key": "id",
+									"value": "{{messageId}}"
+								}
+							]
+						},
+						"description": "Retrieves the details, parsed body text/HTML, and relationships of a single email message."
+					},
+					"response": []
+				},
+				{
+					"name": "Search Emails",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/mail/search?accountId={{accountId}}&subject=test&sender=outlook&text=hello&fromDate=2026-01-01&toDate=2026-12-31",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"search"
+							],
+							"query": [
+								{
+									"key": "accountId",
+									"value": "{{accountId}}"
+								},
+								{
+									"key": "subject",
+									"value": "test",
+									"description": "Match substring in subject",
+									"disabled": true
+								},
+								{
+									"key": "sender",
+									"value": "outlook",
+									"description": "Match substring in sender address",
+									"disabled": true
+								},
+								{
+									"key": "recipient",
+									"value": "gmail",
+									"description": "Match substring in To, CC, or BCC recipient headers",
+									"disabled": true
+								},
+								{
+									"key": "text",
+									"value": "hello",
+									"description": "Match substring in body text/html or subject",
+									"disabled": true
+								},
+								{
+									"key": "fromDate",
+									"value": "2026-01-01",
+									"description": "Filter emails received on or after this date (YYYY-MM-DD)",
+									"disabled": true
+								},
+								{
+									"key": "toDate",
+									"value": "2026-12-31",
+									"description": "Filter emails received on or before this date (YYYY-MM-DD)",
+									"disabled": true
+								}
+							]
+						},
+						"description": "Search local database emails using modular criteria filters (subject, sender, CC/BCC recipient, text bodies, dates) utilizing the TypeORM query builder."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Attachments",
+			"item": [
+				{
+					"name": "Get Email Attachments List",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/mail/:id/attachments",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								":id",
+								"attachments"
+							],
+							"variable": [
+								{
+									"key": "id",
+									"value": "{{messageId}}"
+								}
+							]
+						},
+						"description": "Lists all metadata and details for attachments associated with a specific email message."
+					},
+					"response": []
+				},
+				{
+					"name": "Download Attachment File",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/mail/attachment/:attachmentId/download",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"attachment",
+								":attachmentId",
+								"download"
+							],
+							"variable": [
+								{
+									"key": "attachmentId",
+									"value": "{{attachmentId}}"
+								}
+							]
+						},
+						"description": "Streams/downloads the physical attachment file cached locally from the server storage path."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Sending",
+			"item": [
+				{
+					"name": "Send Email",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "accountId",
+									"value": "{{accountId}}",
+									"type": "text"
+								},
+								{
+									"key": "to",
+									"value": "recipient@example.com",
+									"type": "text"
+								},
+								{
+									"key": "cc",
+									"value": "cc-recipient@example.com",
+									"type": "text",
+									"disabled": true
+								},
+								{
+									"key": "bcc",
+									"value": "bcc-recipient@example.com",
+									"type": "text",
+									"disabled": true
+								},
+								{
+									"key": "subject",
+									"value": "Hello from my NestJS Mail Client",
+									"type": "text"
+								},
+								{
+									"key": "text",
+									"value": "Plaintext email content body",
+									"type": "text"
+								},
+								{
+									"key": "html",
+									"value": "<h3>HTML email content body</h3><p>Sent using standard SMTP service.</p>",
+									"type": "text"
+								},
+								{
+									"key": "attachments",
+									"type": "file",
+									"src": [],
+									"description": "Support sending multiple file attachments (pdf, zip, png, office docs) via form-data upload"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/mail/send",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"mail",
+								"send"
+							]
+						},
+						"description": "Sends an email using standard SMTP via Nodemailer. Supports multi-part file attachments, which are mapped from the uploaded file parameters."
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:3000"
+		},
+		{
+			"key": "accountId",
+			"value": "your-account-uuid-here"
+		},
+		{
+			"key": "folderId",
+			"value": "your-folder-uuid-here"
+		},
+		{
+			"key": "messageId",
+			"value": "your-message-uuid-here"
+		},
+		{
+			"key": "attachmentId",
+			"value": "your-attachment-uuid-here"
+		}
+	]
+}
