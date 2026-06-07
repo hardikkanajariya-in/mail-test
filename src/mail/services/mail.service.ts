@@ -241,4 +241,26 @@ export class MailService {
     await this.accountRepository.remove(account);
     this.logger.log(`Successfully deleted email account: ${account.email}`);
   }
+
+  /**
+   * List all registered email accounts (excluding sensitive encryptedPassword)
+   */
+  async listAccounts(): Promise<EmailAccount[]> {
+    return await this.accountRepository.find({
+      select: [
+        'id',
+        'email',
+        'username',
+        'imapHost',
+        'imapPort',
+        'imapSecure',
+        'smtpHost',
+        'smtpPort',
+        'smtpSecure',
+        'lastSyncAt',
+        'createdAt',
+        'updatedAt',
+      ],
+    });
+  }
 }

@@ -96,6 +96,12 @@ export class MailController {
     };
   }
 
+  @Get('accounts')
+  async listAccounts() {
+    this.logger.log('Received request to list all email accounts');
+    return await this.mailService.listAccounts();
+  }
+
   @Post('send')
   @UseInterceptors(FilesInterceptor('attachments'))
   async sendEmail(
