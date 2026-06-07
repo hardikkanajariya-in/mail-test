@@ -1,0 +1,209 @@
+import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { EmailAccount } from '../entities/email-account.entity';
+import { EmailFolder } from '../entities/email-folder.entity';
+import { EmailMessage } from '../entities/email-message.entity';
+import { EmailAttachment } from '../entities/email-attachment.entity';
+import { CryptoService } from './crypto.service';
+import { ImapService } from './imap.service';
+import { SmtpService } from './smtp.service';
+
+@Injectable()
+export class MailService {
+  private readonly logger = new Logger(MailService.name);
+
+  constructor(
+    @InjectRepository(EmailAccount)
+    private readonly accountRepository: Repository<EmailAccount>,
+    @InjectRepository(EmailFolder)
+    private readonly folderRepository: Repository<EmailFolder>,
+    @InjectRepository(EmailMessage)
+    private readonly messageRepository: Repository<EmailMessage>,
+    @InjectRepository(EmailAttachment)
+    private readonly attachmentRepository: Repository<EmailAttachment>,
+    private readonly cryptoService: CryptoService,
+    private readonly imapService: ImapService,
+    private readonly smtpService: SmtpService,
+  ) {}
+
+  /**
+   * Add a new email account
+   */
+  async createAccount(accountData: Partial<EmailAccount>): Promise<EmailAccount> {
+    if (!accountData.email || !accountData.username || !accountData.encryptedPassword) {
+      throw new BadRequestException('Email, username, and encryptedPassword are required');
+    }
+
+    // Encrypt password before storing
+    const encrypted = this.cryptoService.encrypt(accountData.encryptedPassword);
+    
+    const account = new EmailAccount();
+    Object.assign(account, accountData);
+    account.encryptedPassword = encrypted;
+
+    const savedAccount = await this.accountRepository.save(account);
+
+    // Trigger initial mailbox sync in the background
+    this.syncMailbox(savedAccount.id).catch((err) => {
+      this.logger.error(`Initial background sync failed for account ${savedAccount.email}: ${err.message}`);
+    });
+
+    return savedAccount;
+  }
+
+  /**
+   * Send an email via SMTP
+   */
+  async sendEmail(accountId: string, payload: any): Promise<any> {
+    const account = await this.accountRepository.findOne({ where: { id: accountId } });
+    if (!account) {
+      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
+    }
+    return await this.smtpService.sendEmail(account, payload);
+  }
+
+  /**
+   * Sync all folders and historical messages from IMAP
+   */
+  async syncMailbox(accountId: string): Promise<void> {
+    const account = await this.accountRepository.findOne({ where: { id: accountId } });
+    if (!account) {
+      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
+    }
+    await this.imapService.syncMailbox(account);
+  }
+
+  /**
+   * Get all folders for an account
+   */
+  async getFolders(accountId: string): Promise<EmailFolder[]> {
+    const account = await this.accountRepository.findOne({ where: { id: accountId } });
+    if (!account) {
+      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
+    }
+    return await this.folderRepository.find({ where: { accountId } });
+  }
+
+  /**
+   * Get Inbox messages for an account
+   */
+  async getInbox(accountId: string): Promise<EmailMessage[]> {
+    const account = await this.accountRepository.findOne({ where: { id: accountId } });
+    if (!account) {
+      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
+    }
+
+    const inboxFolder = await this.folderRepository.createQueryBuilder('folder')
+      .where('folder.accountId = :accountId', { accountId })
+      .andWhere('(LOWER(folder.path) = :inbox OR LOWER(folder.name) = :inbox)', { inbox: 'inbox' })
+      .getOne();
+
+    if (!inboxFolder) {
+      throw new NotFoundException('Inbox folder not found for this account. Make sure to sync the mailbox.');
+    }
+
+    return await this.messageRepository.find({
+      where: { folderId: inboxFolder.id },
+      order: { receivedAt: 'DESC' },
+    });
+  }
+
+  /**
+   * Get all messages in a specific folder
+   */
+  async getFolderMessages(folderId: string): Promise<EmailMessage[]> {
+    const folder = await this.folderRepository.findOne({ where: { id: folderId } });
+    if (!folder) {
+      throw new NotFoundException(`Folder not found with ID: ${folderId}`);
+    }
+
+    return await this.messageRepository.find({
+      where: { folderId },
+      order: { receivedAt: 'DESC' },
+    });
+  }
+
+  /**
+   * Get email message details
+   */
+  async getEmail(id: string): Promise<EmailMessage> {
+    const message = await this.messageRepository.findOne({
+      where: { id },
+      relations: ['attachments'],
+    });
+    if (!message) {
+      throw new NotFoundException(`Email message not found with ID: ${id}`);
+    }
+    return message;
+  }
+
+  /**
+   * Retrieve attachment metadata
+   */
+  async getAttachments(emailId: string): Promise<EmailAttachment[]> {
+    const message = await this.messageRepository.findOne({ where: { id: emailId } });
+    if (!message) {
+      throw new NotFoundException(`Email message not found with ID: ${emailId}`);
+    }
+    return await this.attachmentRepository.find({ where: { emailId } });
+  }
+
+  /**
+   * Get details for an attachment
+   */
+  async downloadAttachment(attachmentId: string): Promise<EmailAttachment> {
+    const attachment = await this.attachmentRepository.findOne({ where: { id: attachmentId } });
+    if (!attachment) {
+      throw new NotFoundException(`Attachment not found with ID: ${attachmentId}`);
+    }
+    return attachment;
+  }
+
+  /**
+   * Search emails using flexible criteria
+   */
+  async searchEmails(accountId: string, query: {
+    subject?: string;
+    sender?: string;
+    recipient?: string;
+    text?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<EmailMessage[]> {
+    const account = await this.accountRepository.findOne({ where: { id: accountId } });
+    if (!account) {
+      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
+    }
+
+    const qb = this.messageRepository.createQueryBuilder('message')
+      .where('message.accountId = :accountId', { accountId });
+
+    if (query.subject) {
+      qb.andWhere('message.subject ILIKE :subject', { subject: `%${query.subject}%` });
+    }
+
+    if (query.sender) {
+      qb.andWhere('message.fromAddress ILIKE :sender', { sender: `%${query.sender}%` });
+    }
+
+    if (query.recipient) {
+      qb.andWhere('(message.toAddress ILIKE :recipient OR message.ccAddress ILIKE :recipient OR message.bccAddress ILIKE :recipient)', { recipient: `%${query.recipient}%` });
+    }
+
+    if (query.text) {
+      qb.andWhere('(message.bodyText ILIKE :text OR message.bodyHtml ILIKE :text OR message.subject ILIKE :text)', { text: `%${query.text}%` });
+    }
+
+    if (query.fromDate) {
+      qb.andWhere('message.receivedAt >= :fromDate', { fromDate: new Date(query.fromDate) });
+    }
+
+    if (query.toDate) {
+      qb.andWhere('message.receivedAt <= :toDate', { toDate: new Date(query.toDate) });
+    }
+
+    qb.orderBy('message.receivedAt', 'DESC');
+    return await qb.getMany();
+  }
+}
