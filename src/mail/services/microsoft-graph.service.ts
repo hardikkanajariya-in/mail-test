@@ -18,6 +18,11 @@ export class MicrosoftGraphService {
     const accessToken = await this.authService.getValidToken();
     const url = `https://graph.microsoft.com/v1.0/${endpoint.replace(/^\//, '')}`;
     
+    // Debug logging
+    this.logger.log(`[DEBUG] Token exists: ${!!accessToken}`);
+    this.logger.log(`[DEBUG] Token length: ${accessToken ? accessToken.length : 0}`);
+    this.logger.log(`[DEBUG] Graph URL: ${method} ${url}`);
+
     const headers: Record<string, string> = {
       Authorization: `Bearer ${accessToken}`,
     };
@@ -32,6 +37,9 @@ export class MicrosoftGraphService {
         headers,
         body: body ? JSON.stringify(body) : undefined,
       });
+
+      // Debug logging
+      this.logger.log(`[DEBUG] Graph response status: ${response.status}`);
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -53,7 +61,7 @@ export class MicrosoftGraphService {
         }
       }
 
-      if (response.status === 204) {
+      if (response.status === 204 || response.status === 202) {
         return null;
       }
 

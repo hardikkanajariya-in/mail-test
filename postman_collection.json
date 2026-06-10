@@ -1,0 +1,132 @@
+{
+  "info": {
+    "_postman_id": "a90dfb5c-d3c5-430c-88ab-f0bfa3f80c65",
+    "name": "Outlook Graph Prototype",
+    "description": "Simple Postman collection for testing Outlook Microsoft Graph integration prototype.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Outlook Connect",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/mail/outlook/connect",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mail",
+            "outlook",
+            "connect"
+          ]
+        },
+        "description": "Initiate the connection flow to Microsoft Graph OAuth2."
+      },
+      "response": []
+    },
+    {
+      "name": "Outlook Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/mail/outlook/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mail",
+            "outlook",
+            "status"
+          ]
+        },
+        "description": "Check if Outlook OAuth2 session is connected and active."
+      },
+      "response": []
+    },
+    {
+      "name": "Outlook Profile",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/mail/outlook/profile",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mail",
+            "outlook",
+            "profile"
+          ]
+        },
+        "description": "Fetch the user profile details of the connected Outlook account."
+      },
+      "response": []
+    },
+    {
+      "name": "Outlook Messages",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/mail/outlook/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mail",
+            "outlook",
+            "messages"
+          ]
+        },
+        "description": "Retrieve the list of email messages from Outlook inbox."
+      },
+      "response": []
+    },
+    {
+      "name": "Send Test Email",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"hardikkanjariya@outlook.in\",\n  \"subject\": \"Test Email\",\n  \"body\": \"Hello from Microsoft Graph\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/mail/outlook/send-test",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "mail",
+            "outlook",
+            "send-test"
+          ]
+        },
+        "description": "Send a test email using Microsoft Graph API."
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ]
+}

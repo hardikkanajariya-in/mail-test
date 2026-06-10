@@ -8,8 +8,18 @@ export class OutlookAuthService {
 
   // In-memory token storage (singleton/service-level playground memory)
   private accessToken: string = '';
-  private refreshToken: string = '';
+  private refreshToken: string = process.env.AZURE_REFRESH_TOKEN || '';
   private expiresAt: Date | null = null;
+
+  private readonly scopes = [
+    'offline_access',
+    'openid',
+    'profile',
+    'User.Read',
+    'Mail.Read',
+    'Mail.ReadWrite',
+    'Mail.Send',
+  ].join(' ');
 
   constructor(private readonly configService: OutlookConfigService) {}
 
@@ -21,17 +31,7 @@ export class OutlookAuthService {
     const redirectUri = encodeURIComponent(this.configService.redirectUri);
     const tenantId = this.configService.tenantId;
 
-    const scopes = [
-      'offline_access',
-      'openid',
-      'profile',
-      'User.Read',
-      'Mail.Read',
-      'Mail.ReadWrite',
-      'Mail.Send',
-    ].join(' ');
-
-    return `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?client_id=${clientId}&response_type=code&redirect_uri=${redirectUri}&response_mode=query&scope=${encodeURIComponent(scopes)}`;
+    return `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?client_id=${clientId}&response_type=code&redirect_uri=${redirectUri}&response_mode=query&scope=${encodeURIComponent(this.scopes)}`;
   }
 
   /**
@@ -50,6 +50,7 @@ export class OutlookAuthService {
     this.expiresAt = expiry;
 
     this.logger.log('Tokens successfully updated in memory');
+    this.logger.log(`[DEBUG] New Refresh Token: ${tokenData.refresh_token}`);
     return { success: true };
   }
 
@@ -57,16 +58,16 @@ export class OutlookAuthService {
    * Retrieves a valid access token. Refreshes if expired or expiring within 5 minutes.
    */
   async getValidToken(): Promise<string> {
-    if (!this.accessToken || !this.refreshToken) {
+    if (!this.refreshToken) {
       throw new UnauthorizedException('Outlook account is not connected. Please connect via /mail/outlook/connect');
     }
 
     const now = new Date();
-    // Refresh 5 minutes before actual expiry
+    // Refresh 5 minutes before actual expiry, or if access token is not yet loaded/obtained
     const refreshThreshold = new Date(now.getTime() + 5 * 60 * 1000);
 
-    if (this.expiresAt && this.expiresAt <= refreshThreshold) {
-      this.logger.log('Stored token is expired or expiring soon. Refreshing token...');
+    if (!this.accessToken || (this.expiresAt && this.expiresAt <= refreshThreshold)) {
+      this.logger.log('Access token is missing or expiring soon. Refreshing token...');
       return await this.refreshAccessToken();
     }
 
@@ -102,6 +103,7 @@ export class OutlookAuthService {
       code: code,
       redirect_uri: redirectUri,
       grant_type: 'authorization_code',
+      scope: this.scopes,
     });
 
     const response = await fetch(url, {
@@ -135,6 +137,7 @@ export class OutlookAuthService {
       client_secret: clientSecret,
       grant_type: 'refresh_token',
       refresh_token: this.refreshToken,
+      scope: this.scopes,
     });
 
     try {
@@ -160,6 +163,7 @@ export class OutlookAuthService {
       this.accessToken = tokenData.access_token;
       if (tokenData.refresh_token) {
         this.refreshToken = tokenData.refresh_token;
+        this.logger.log(`[DEBUG] New Refresh Token: ${tokenData.refresh_token}`);
       }
       this.expiresAt = expiry;
 
