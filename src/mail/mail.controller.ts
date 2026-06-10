@@ -1,9 +1,11 @@
-import { Controller, Post, Get, Delete, Body, Query, Param, Res, UseInterceptors, UploadedFiles, Logger, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Body, Query, Param, Res, UseInterceptors, UploadedFiles, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import * as express from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
 import { MailService } from './services/mail.service.js';
+import { OutlookAuthService } from './services/outlook-auth.service.js';
+import { MicrosoftGraphService } from './services/microsoft-graph.service.js';
 import { IsEmail, IsString, IsNotEmpty, IsOptional } from 'class-validator';
 
 export class SendEmailDto {
@@ -36,7 +38,70 @@ export class SendEmailDto {
 export class MailController {
   private readonly logger = new Logger(MailController.name);
 
-  constructor(private readonly mailService: MailService) {}
+  constructor(
+    private readonly mailService: MailService,
+    private readonly outlookAuthService: OutlookAuthService,
+    private readonly graphService: MicrosoftGraphService,
+  ) {}
+
+  @Get('outlook/connect')
+  async outlookConnect(@Res() res: express.Response) {
+    const url = this.outlookAuthService.getAuthorizationUrl();
+    this.logger.log(`Redirecting to Microsoft auth: ${url}`);
+    res.redirect(url);
+  }
+
+  @Get('outlook/callback')
+  async outlookCallback(
+    @Query('code') code: string,
+    @Query('error') error?: string,
+    @Query('error_description') errorDescription?: string,
+  ) {
+    if (error) {
+      this.logger.error(`Microsoft OAuth callback error: ${error} - ${errorDescription}`);
+      throw new BadRequestException(`Microsoft OAuth error: ${errorDescription || error}`);
+    }
+    if (!code) {
+      throw new BadRequestException('Authorization code query parameter is missing');
+    }
+    await this.outlookAuthService.handleCallback(code);
+    return {
+      message: 'Outlook account successfully connected (in-memory token cached)',
+    };
+  }
+
+  @Get('outlook/status')
+  getOutlookStatus() {
+    return this.outlookAuthService.getStatus();
+  }
+
+  @Get('outlook/profile')
+  async getOutlookProfile() {
+    return await this.graphService.getProfile();
+  }
+
+  @Get('outlook/messages')
+  async getOutlookMessages() {
+    return await this.graphService.getMessages();
+  }
+
+  @Post('outlook/send-test')
+  async sendOutlookTest(
+    @Body() dto: { to: string; subject: string; body?: string },
+  ) {
+    if (!dto.to || !dto.subject) {
+      throw new BadRequestException('to and subject fields are required');
+    }
+    const result = await this.graphService.sendMail({
+      to: dto.to,
+      subject: dto.subject,
+      text: dto.body || 'This is a test email sent from the Microsoft Graph NestJS prototype.',
+    });
+    return {
+      message: 'Test email sent successfully via Microsoft Graph API',
+      result,
+    };
+  }
 
   @Post('send')
   @UseInterceptors(FilesInterceptor('attachments'))
