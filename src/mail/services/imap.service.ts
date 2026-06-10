@@ -4,11 +4,10 @@ import { Repository } from 'typeorm';
 import { ImapFlow } from 'imapflow';
 import * as fs from 'fs';
 import * as path from 'path';
-import { EmailAccount } from '../entities/email-account.entity.js';
 import { EmailFolder } from '../entities/email-folder.entity.js';
 import { EmailMessage } from '../entities/email-message.entity.js';
 import { EmailAttachment } from '../entities/email-attachment.entity.js';
-import { CryptoService } from './crypto.service.js';
+import { MailAccountConfig } from './smtp.service.js';
 
 @Injectable()
 export class ImapService {
@@ -16,9 +15,6 @@ export class ImapService {
   private readonly uploadDir: string;
 
   constructor(
-    private readonly cryptoService: CryptoService,
-    @InjectRepository(EmailAccount)
-    private readonly accountRepository: Repository<EmailAccount>,
     @InjectRepository(EmailFolder)
     private readonly folderRepository: Repository<EmailFolder>,
     @InjectRepository(EmailMessage)
@@ -35,8 +31,8 @@ export class ImapService {
   /**
    * Connect to IMAP server using ImapFlow
    */
-  async connect(account: EmailAccount): Promise<ImapFlow> {
-    const password = this.cryptoService.decrypt(account.encryptedPassword);
+  async connect(account: MailAccountConfig): Promise<ImapFlow> {
+    const password = account.password || '';
     
     this.logger.log(`Connecting to IMAP for ${account.email} on ${account.imapHost}:${account.imapPort}`);
 
@@ -58,7 +54,7 @@ export class ImapService {
   /**
    * Retrieves all folders from IMAP server
    */
-  async getFolders(account: EmailAccount): Promise<any[]> {
+  async getFolders(account: MailAccountConfig): Promise<any[]> {
     const client = await this.connect(account);
     try {
       const folders = await client.list();
@@ -78,7 +74,7 @@ export class ImapService {
   /**
    * Fetches messages from folder path
    */
-  async fetchFolderMessages(account: EmailAccount, folderPath: string): Promise<any[]> {
+  async fetchFolderMessages(account: MailAccountConfig, folderPath: string): Promise<any[]> {
     const client = await this.connect(account);
     try {
       const lock = await client.getMailboxLock(folderPath);
@@ -112,7 +108,7 @@ export class ImapService {
   /**
    * Fetches detailed message by UID (including text/html bodies)
    */
-  async fetchEmail(account: EmailAccount, uid: number, folderPath: string): Promise<any> {
+  async fetchEmail(account: MailAccountConfig, uid: number, folderPath: string): Promise<any> {
     const client = await this.connect(account);
     try {
       const lock = await client.getMailboxLock(folderPath);
@@ -168,7 +164,7 @@ export class ImapService {
   /**
    * Syncs a single folder (Inbox, Sent, Drafts, Archive, Junk, Trash)
    */
-  async syncFolder(account: EmailAccount, folder: EmailFolder): Promise<void> {
+  async syncFolder(account: MailAccountConfig, folder: EmailFolder): Promise<void> {
     this.logger.log(`Syncing folder: ${folder.name} (${folder.path}) for account: ${account.email}`);
     const client = await this.connect(account);
     try {
@@ -290,7 +286,6 @@ export class ImapService {
 
               // Create message in database
               const messageEntity = new EmailMessage();
-              messageEntity.accountId = account.id;
               messageEntity.folderId = folder.id;
               messageEntity.uid = normalized.uid;
               messageEntity.messageId = normalized.messageId;
@@ -366,7 +361,7 @@ export class ImapService {
   /**
    * Syncs the entire mailbox: discovers folders, saves folders, syncs target historical folders
    */
-  async syncMailbox(account: EmailAccount): Promise<void> {
+  async syncMailbox(account: MailAccountConfig): Promise<void> {
     this.logger.log(`Starting full mailbox synchronization for account: ${account.email}`);
     
     // Discover folders
@@ -376,12 +371,11 @@ export class ImapService {
     const savedFolders: EmailFolder[] = [];
     for (const df of discoveredFolders) {
       let folder = await this.folderRepository.findOne({
-        where: { accountId: account.id, path: df.path },
+        where: { path: df.path },
       });
 
       if (!folder) {
         folder = new EmailFolder();
-        folder.accountId = account.id;
         folder.path = df.path;
       }
       
@@ -403,9 +397,6 @@ export class ImapService {
       }
     }
 
-    // Update last sync time
-    account.lastSyncAt = new Date();
-    await this.accountRepository.save(account);
     this.logger.log(`Mailbox sync completed for account: ${account.email}`);
   }
 
@@ -413,7 +404,7 @@ export class ImapService {
    * Downloads a specific attachment part from IMAP as Buffer
    */
   async downloadAttachment(
-    account: EmailAccount,
+    account: MailAccountConfig,
     uid: number,
     partId: string,
     folderPath: string,

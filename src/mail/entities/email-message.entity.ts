@@ -1,16 +1,12 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, OneToMany, Index } from 'typeorm';
-import { EmailAccount } from './email-account.entity.js';
 import { EmailFolder } from './email-folder.entity.js';
 import { EmailAttachment } from './email-attachment.entity.js';
 
 @Entity('email_messages')
-@Index(['accountId', 'folderId', 'uid'], { unique: true }) // Unique constraint to prevent duplicate messages in the same folder
+@Index(['folderId', 'uid'], { unique: true }) // Unique constraint to prevent duplicate messages in the same folder
 export class EmailMessage {
   @PrimaryGeneratedColumn('uuid')
   id: string;
-
-  @Column()
-  accountId: string;
 
   @Column()
   folderId: string;
@@ -65,10 +61,6 @@ export class EmailMessage {
 
   @CreateDateColumn()
   createdAt: Date;
-
-  @ManyToOne(() => EmailAccount, (account) => account.messages, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'accountId' })
-  account: EmailAccount;
 
   @ManyToOne(() => EmailFolder, (folder) => folder.messages, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'folderId' })

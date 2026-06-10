@@ -1,107 +1,93 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import * as fs from 'fs';
-import { EmailAccount } from '../entities/email-account.entity.js';
 import { EmailFolder } from '../entities/email-folder.entity.js';
 import { EmailMessage } from '../entities/email-message.entity.js';
 import { EmailAttachment } from '../entities/email-attachment.entity.js';
-import { CryptoService } from './crypto.service.js';
 import { ImapService } from './imap.service.js';
-import { SmtpService } from './smtp.service.js';
+import { SmtpService, MailAccountConfig } from './smtp.service.js';
 
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
 
   constructor(
-    @InjectRepository(EmailAccount)
-    private readonly accountRepository: Repository<EmailAccount>,
     @InjectRepository(EmailFolder)
     private readonly folderRepository: Repository<EmailFolder>,
     @InjectRepository(EmailMessage)
     private readonly messageRepository: Repository<EmailMessage>,
     @InjectRepository(EmailAttachment)
     private readonly attachmentRepository: Repository<EmailAttachment>,
-    private readonly cryptoService: CryptoService,
     private readonly imapService: ImapService,
     private readonly smtpService: SmtpService,
   ) {}
 
   /**
-   * Add a new email account
+   * Constructs mail account configuration from environment variables
    */
-  async createAccount(accountData: Partial<EmailAccount>): Promise<EmailAccount> {
-    if (!accountData.email || !accountData.username || !accountData.encryptedPassword) {
-      throw new BadRequestException('Email, username, and encryptedPassword are required');
+  getAccountConfig(): MailAccountConfig {
+    const email = process.env.EMAIL_EMAIL;
+    const username = process.env.EMAIL_USERNAME;
+    const password = process.env.EMAIL_PASSWORD;
+    const imapHost = process.env.EMAIL_IMAP_HOST;
+    const imapPort = parseInt(process.env.EMAIL_IMAP_PORT || '993', 10);
+    const imapSecure = process.env.EMAIL_IMAP_SECURE !== 'false';
+    const smtpHost = process.env.EMAIL_SMTP_HOST;
+    const smtpPort = parseInt(process.env.EMAIL_SMTP_PORT || '465', 10);
+    const smtpSecure = process.env.EMAIL_SMTP_SECURE !== 'false';
+
+    if (!email || !username || !password || !imapHost || !smtpHost) {
+      throw new BadRequestException('Email credentials are not fully configured in environment variables');
     }
 
-    // Encrypt password before storing
-    const encrypted = this.cryptoService.encrypt(accountData.encryptedPassword);
-    
-    const account = new EmailAccount();
-    Object.assign(account, accountData);
-    account.encryptedPassword = encrypted;
-
-    const savedAccount = await this.accountRepository.save(account);
-
-    // Trigger initial mailbox sync in the background
-    this.syncMailbox(savedAccount.id).catch((err) => {
-      this.logger.error(`Initial background sync failed for account ${savedAccount.email}: ${err.message}`);
-    });
-
-    return savedAccount;
+    return {
+      email,
+      username,
+      password,
+      imapHost,
+      imapPort,
+      imapSecure,
+      smtpHost,
+      smtpPort,
+      smtpSecure,
+    };
   }
 
   /**
    * Send an email via SMTP
    */
-  async sendEmail(accountId: string, payload: any): Promise<any> {
-    const account = await this.accountRepository.findOne({ where: { id: accountId } });
-    if (!account) {
-      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
-    }
-    return await this.smtpService.sendEmail(account, payload);
+  async sendEmail(payload: any): Promise<any> {
+    const config = this.getAccountConfig();
+    return await this.smtpService.sendEmail(config, payload);
   }
 
   /**
    * Sync all folders and historical messages from IMAP
    */
-  async syncMailbox(accountId: string): Promise<void> {
-    const account = await this.accountRepository.findOne({ where: { id: accountId } });
-    if (!account) {
-      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
-    }
-    await this.imapService.syncMailbox(account);
+  async syncMailbox(): Promise<void> {
+    const config = this.getAccountConfig();
+    await this.imapService.syncMailbox(config);
   }
 
   /**
-   * Get all folders for an account
+   * Get all folders
    */
-  async getFolders(accountId: string): Promise<EmailFolder[]> {
-    const account = await this.accountRepository.findOne({ where: { id: accountId } });
-    if (!account) {
-      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
-    }
-    return await this.folderRepository.find({ where: { accountId } });
+  async getFolders(): Promise<EmailFolder[]> {
+    this.getAccountConfig(); // validate configuration
+    return await this.folderRepository.find();
   }
 
   /**
-   * Get Inbox messages for an account
+   * Get Inbox messages
    */
-  async getInbox(accountId: string): Promise<EmailMessage[]> {
-    const account = await this.accountRepository.findOne({ where: { id: accountId } });
-    if (!account) {
-      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
-    }
-
+  async getInbox(): Promise<EmailMessage[]> {
+    this.getAccountConfig(); // validate configuration
     const inboxFolder = await this.folderRepository.createQueryBuilder('folder')
-      .where('folder.accountId = :accountId', { accountId })
-      .andWhere('(LOWER(folder.path) = :inbox OR LOWER(folder.name) = :inbox)', { inbox: 'inbox' })
+      .where('(LOWER(folder.path) = :inbox OR LOWER(folder.name) = :inbox)', { inbox: 'inbox' })
       .getOne();
 
     if (!inboxFolder) {
-      throw new NotFoundException('Inbox folder not found for this account. Make sure to sync the mailbox.');
+      throw new NotFoundException('Inbox folder not found. Make sure to sync the mailbox.');
     }
 
     return await this.messageRepository.find({
@@ -114,6 +100,7 @@ export class MailService {
    * Get all messages in a specific folder
    */
   async getFolderMessages(folderId: string): Promise<EmailMessage[]> {
+    this.getAccountConfig(); // validate configuration
     const folder = await this.folderRepository.findOne({ where: { id: folderId } });
     if (!folder) {
       throw new NotFoundException(`Folder not found with ID: ${folderId}`);
@@ -168,7 +155,7 @@ export class MailService {
   /**
    * Search emails using flexible criteria
    */
-  async searchEmails(accountId: string, query: {
+  async searchEmails(query: {
     subject?: string;
     sender?: string;
     recipient?: string;
@@ -176,13 +163,8 @@ export class MailService {
     fromDate?: string;
     toDate?: string;
   }): Promise<EmailMessage[]> {
-    const account = await this.accountRepository.findOne({ where: { id: accountId } });
-    if (!account) {
-      throw new NotFoundException(`Email account not found with ID: ${accountId}`);
-    }
-
-    const qb = this.messageRepository.createQueryBuilder('message')
-      .where('message.accountId = :accountId', { accountId });
+    this.getAccountConfig(); // validate configuration
+    const qb = this.messageRepository.createQueryBuilder('message');
 
     if (query.subject) {
       qb.andWhere('message.subject ILIKE :subject', { subject: `%${query.subject}%` });
@@ -210,90 +192,5 @@ export class MailService {
 
     qb.orderBy('message.receivedAt', 'DESC');
     return await qb.getMany();
-  }
-
-  /**
-   * Delete an account and clean up its cached data and local files
-   */
-  async deleteAccount(id: string): Promise<void> {
-    const account = await this.accountRepository.findOne({ where: { id } });
-    if (!account) {
-      throw new NotFoundException(`Email account not found with ID: ${id}`);
-    }
-
-    // Clean up cached attachments on local disk
-    const messages = await this.messageRepository.find({
-      where: { accountId: id },
-      relations: ['attachments'],
-    });
-
-    for (const msg of messages) {
-      if (msg.attachments) {
-        for (const att of msg.attachments) {
-          try {
-            if (fs.existsSync(att.storagePath)) {
-              fs.unlinkSync(att.storagePath);
-            }
-          } catch (err) {
-            this.logger.error(`Failed to delete file: ${att.storagePath} - ${err.message}`);
-          }
-        }
-      }
-    }
-
-    // Removing the account triggers CASCADE deletes for Folders, Messages, and Attachments in DB
-    await this.accountRepository.remove(account);
-    this.logger.log(`Successfully deleted email account: ${account.email}`);
-  }
-
-  /**
-   * Update details of an existing email account
-   */
-  async updateAccount(id: string, accountData: Partial<EmailAccount>): Promise<EmailAccount> {
-    const account = await this.accountRepository.findOne({ where: { id } });
-    if (!account) {
-      throw new NotFoundException(`Email account not found with ID: ${id}`);
-    }
-
-    if (accountData.email && accountData.email !== account.email) {
-      const existing = await this.accountRepository.findOne({ where: { email: accountData.email } });
-      if (existing) {
-        throw new BadRequestException(`An account with email ${accountData.email} already exists`);
-      }
-    }
-
-    if (accountData.encryptedPassword) {
-      accountData.encryptedPassword = this.cryptoService.encrypt(accountData.encryptedPassword);
-    }
-
-    for (const key of Object.keys(accountData)) {
-      if (accountData[key] !== undefined) {
-        account[key] = accountData[key];
-      }
-    }
-
-    return await this.accountRepository.save(account);
-  }
-
-  /**
-   * List all registered email accounts (excluding sensitive encryptedPassword)
-   */
-  async listAccounts(): Promise<EmailAccount[]> {
-    return await this.accountRepository.find({
-      select: [
-        'id',
-        'email',
-        'username',
-        'imapHost',
-        'imapPort',
-        'imapSecure',
-        'smtpHost',
-        'smtpPort',
-        'smtpSecure',
-        'lastSyncAt',
-        'createdAt',
-        'updatedAt',
-      ],
-    });
   }
 }

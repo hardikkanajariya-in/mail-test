@@ -1,19 +1,29 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
-import { EmailAccount } from '../entities/email-account.entity.js';
-import { CryptoService } from './crypto.service.js';
+
+export interface MailAccountConfig {
+  email: string;
+  username: string;
+  password?: string;
+  imapHost: string;
+  imapPort: number;
+  imapSecure: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+}
 
 @Injectable()
 export class SmtpService {
   private readonly logger = new Logger(SmtpService.name);
 
-  constructor(private readonly cryptoService: CryptoService) {}
+  constructor() {}
 
   /**
    * Sends an email via SMTP using nodemailer
    */
   async sendEmail(
-    account: EmailAccount,
+    account: MailAccountConfig,
     payload: {
       to: string;
       cc?: string;
@@ -28,7 +38,7 @@ export class SmtpService {
       }>;
     },
   ): Promise<any> {
-    const password = this.cryptoService.decrypt(account.encryptedPassword);
+    const password = account.password || '';
     
     this.logger.log(`Creating SMTP transporter for account: ${account.email} on ${account.smtpHost}:${account.smtpPort}`);
 
